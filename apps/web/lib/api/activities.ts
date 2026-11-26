@@ -5,6 +5,7 @@
 
 import { ActivitiesListResponseSchema, type ActivityListItem } from '@contan2/contracts';
 import { apiGet } from './client';
+import { fechaCorta } from '../format';
 import { typeLabel } from '../activities/typeLabels';
 import type { Activity, ActivityStatus } from '../activities/demoData';
 
@@ -16,7 +17,6 @@ const STATUS_MAP: Record<'activa' | 'finalizada' | 'cancelada', { status: Activi
   cancelada: { status: 'draft', label: 'Cancelada' },
 };
 
-const DATE_FMT = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function toActivity(it: ActivityListItem): Activity {
   const s = STATUS_MAP[it.status];
@@ -25,7 +25,8 @@ function toActivity(it: ActivityListItem): Activity {
     id: it.id,
     title: it.name,
     category: it.category ?? typeLabel(it.type), // sin categoría → el TIPO (un Concierto no es 'Otro')
-    date: DATE_FMT.format(new Date(it.date)),
+    // En la zona del centro: esto corre en el servidor de Next (UTC).
+    date: fechaCorta(it.date),
     // Preserva el ISO real de la API (hoy se descartaba) para filtrar por fecha.
     startsAt: it.date,
     location: it.location,

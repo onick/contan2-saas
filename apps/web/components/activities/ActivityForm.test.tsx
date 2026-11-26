@@ -18,7 +18,8 @@ const typeDate = (label: string, text: string) => {
   fireEvent.change(el, { target: { value: text } });
   fireEvent.blur(el);
 };
-const DATE_ISO = new Date(DATE_LOCAL).toISOString();
+// El formulario captura en la hora del centro (Santo Domingo, UTC-4), no en la de la máquina.
+const DATE_ISO = '2030-06-10T23:00:00.000Z';
 
 const okResult = (optimized = true): OptimizeResult => ({
   blob: new Blob([new Uint8Array(8)], { type: 'image/webp' }),
@@ -97,8 +98,8 @@ describe('ActivityForm · crear · estructura y accesibilidad', () => {
     fireEvent.click(createBtn());
     await waitFor(() => expect(fetchFn.mock.calls.some((c) => c[0] === '/app/actividades/api/with-cover')).toBe(true));
     const fd = fetchFn.mock.calls.find((c) => c[0] === '/app/actividades/api/with-cover')![1].body as FormData;
-    expect(fd.get('date')).toBe(new Date('2030-06-10T19:00').toISOString());
-    expect(fd.get('endDate')).toBe(new Date('2030-06-10T21:30').toISOString());
+    expect(fd.get('date')).toBe('2030-06-10T23:00:00.000Z');
+    expect(fd.get('endDate')).toBe('2030-06-11T01:30:00.000Z');
   });
 
   it('Público: Adultos por defecto; cambiar a Infantil viaja en el submit', async () => {
@@ -293,7 +294,7 @@ describe('ActivityForm · editar', () => {
     fireEvent.click(saveBtn());
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const patchCall = fetchFn.mock.calls.find((c) => c[1]?.method === 'PATCH')!;
-    expect(JSON.parse(patchCall[1].body)).toEqual({ date: new Date('2031-01-01T10:00').toISOString() });
+    expect(JSON.parse(patchCall[1].body)).toEqual({ date: '2031-01-01T14:00:00.000Z' });
   });
 
   it('vaciar un obligatorio: no envía, error inline y foco en el campo', () => {

@@ -17,14 +17,20 @@ import { Card, cn, focusRing } from '../ui';
 import { loadAnim, prefersReducedMotion } from '../../lib/anim';
 import { DesignateDrawer, ActivityPicker, EMPTY_FORM, type FormState } from './ProtocolDirectory';
 import { InviteProtocolPanel } from '../activities/InviteProtocolPanel';
+import { isoToZonedInput } from '../../lib/format';
 
 const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Día/mes/año en la zona del centro (no en UTC: un evento de las 8 p. m. caía al día siguiente).
+function dayParts(iso: string): { d: number; m: number; y: number } {
+  const [y, m, d] = isoToZonedInput(iso).slice(0, 10).split('-').map(Number) as [number, number, number];
+  return { d, m: m - 1, y };
+}
 function fdate(iso: string | null): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  return `${d.getUTCDate()} ${MES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const p = dayParts(iso);
+  return `${p.d} ${MES[p.m]} ${p.y}`;
 }
 function initials(f: string, l: string): string { return ((f[0] ?? '') + (l[0] ?? '')).toUpperCase(); }
 
@@ -401,10 +407,10 @@ export function ProtocolDashboard({ initial }: { initial: ProtocolDashboardRespo
           <Card padding="md">
             <div className="mb-2 flex items-center justify-between"><h3 className="text-[14.5px] font-bold text-ink">Próximos eventos con invitados</h3></div>
             {data.upcomingEvents.length === 0 ? <p className="py-2 text-[12.5px] text-muted">Sin eventos próximos con invitados.</p> : data.upcomingEvents.map((e) => {
-              const d = new Date(e.date);
+              const d = dayParts(e.date);
               return (
                 <div key={e.id} data-anim="ev" className="flex gap-3 border-t border-line py-2.5 first:border-t-0">
-                  <div className="w-11 flex-none rounded-lg bg-brand/10 py-1.5 text-center"><div className="text-[16px] font-extrabold leading-none text-brand-text">{d.getUTCDate()}</div><div className="text-[9px] font-bold uppercase text-brand-text">{MES[d.getUTCMonth()]}</div></div>
+                  <div className="w-11 flex-none rounded-lg bg-brand/10 py-1.5 text-center"><div className="text-[16px] font-extrabold leading-none text-brand-text">{d.d}</div><div className="text-[9px] font-bold uppercase text-brand-text">{MES[d.m]}</div></div>
                   <div className="min-w-0"><p className="truncate text-[13px] font-bold text-ink">{e.name}</p><p className="truncate text-[11.5px] text-muted">{e.location}</p><p className="text-[11px] font-semibold" style={{ color: TEAL }}>{e.confirmed > 0 ? `${e.confirmed} confirmados` : `${e.pending} pendientes`}</p></div>
                 </div>
               );

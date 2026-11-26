@@ -46,9 +46,9 @@ describe('activityId / fechas', () => {
     expect(parseDateParam('10/05/2026')).toEqual({ invalid: true });
     expect(parseDateParam(undefined)).toEqual({});
   });
-  it('bordes ISO del día', () => {
-    expect(dayStartIso('2026-05-10')).toBe('2026-05-10T00:00:00.000Z');
-    expect(dayEndIso('2026-05-10')).toBe('2026-05-10T23:59:59.999Z');
+  it('bordes ISO del día (día de Santo Domingo, UTC-4)', () => {
+    expect(dayStartIso('2026-05-10')).toBe('2026-05-10T04:00:00.000Z');
+    expect(dayEndIso('2026-05-10')).toBe('2026-05-11T03:59:59.999Z');
   });
 });
 

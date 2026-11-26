@@ -4,6 +4,7 @@
 // API; los controles (client) sólo reescriben la URL.
 
 import { USER_COHORTS, type UserCohort } from '@contan2/contracts';
+import { zonedYmdStart } from '../format';
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
@@ -60,9 +61,10 @@ export function parseDateParam(raw: Raw): { value?: string; invalid?: true } {
   return { value: s };
 }
 
-// Bordes ISO del día (rango inclusivo) para el API a partir de `YYYY-MM-DD`.
-export const dayStartIso = (d: string): string => `${d}T00:00:00.000Z`;
-export const dayEndIso = (d: string): string => `${d}T23:59:59.999Z`;
+// Bordes ISO del día (rango inclusivo) para el API a partir de `YYYY-MM-DD`. El día
+// es el de la zona del centro (00:00–23:59:59.999 locales), no el día UTC.
+export const dayStartIso = (d: string): string => zonedYmdStart(d).toISOString();
+export const dayEndIso = (d: string): string => new Date(zonedYmdStart(d).getTime() + 86_400_000 - 1).toISOString();
 
 export function computeOffset(page: number, pageSize: number): number {
   return (page - 1) * pageSize;

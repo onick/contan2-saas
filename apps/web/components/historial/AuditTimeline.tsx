@@ -11,6 +11,7 @@ import { Search, Loader2, History } from 'lucide-react';
 import { CATEGORY_META, type EventCategory } from '../../lib/historial/demoData';
 import { ACTION_LABEL, actionLabel } from '../../lib/audit/labels';
 import { Card, Button, cn, focusRing } from '../ui';
+import { TENANT_TZ, isoToZonedInput, zonedDayDiff } from '../../lib/format';
 
 interface Item {
   id: string; category: string; action: string; actorName: string | null; actorEmailMasked: string | null; actorRole: string | null;
@@ -26,13 +27,13 @@ const catMeta = (c: string) => CATEGORY_META[(c as EventCategory)] ?? CATEGORY_M
 const CATEGORY_TABS: EventCategory[] = ['actividad', 'checkin', 'usuario', 'reporte', 'equipo', 'identidad', 'segmento', 'auth'];
 
 function dayOf(iso: string): { key: string; label: string } {
-  const d = new Date(iso); const that = new Date(d); that.setHours(0, 0, 0, 0);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const diff = Math.round((today.getTime() - that.getTime()) / 86_400_000);
-  const label = diff === 0 ? 'Hoy' : diff === 1 ? 'Ayer' : that.toLocaleDateString('es-DO', { weekday: 'long', day: 'numeric', month: 'long' });
-  return { key: that.toISOString().slice(0, 10), label };
+  // Día calendario en la zona del centro (no la del dispositivo).
+  const d = new Date(iso);
+  const diff = -zonedDayDiff(d);
+  const label = diff === 0 ? 'Hoy' : diff === 1 ? 'Ayer' : d.toLocaleDateString('es-DO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TENANT_TZ });
+  return { key: isoToZonedInput(iso).slice(0, 10), label };
 }
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit', timeZone: TENANT_TZ });
 
 export function AuditTimeline() {
   const [filters, setFilters] = useState<Filters>({ action: '', actor: '', category: '', from: '', to: '' });

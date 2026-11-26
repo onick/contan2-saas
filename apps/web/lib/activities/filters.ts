@@ -3,6 +3,7 @@
 // /app/actividades carga el set una vez (server-fetch) y filtra acá en cliente.
 
 import type { Activity, ActivityStatus } from './demoData';
+import { zonedDayStart } from '../format';
 import { DEFAULT_TZ, addDays, isYmd, startOfWeek, todayYmd, type Ymd, type YmdRange } from '../../components/ui/arc/date-range-picker/ymd';
 
 export type StatusFilter = 'todas' | ActivityStatus;
@@ -19,10 +20,6 @@ export interface ActivityFilters {
 }
 
 export const EMPTY_FILTERS: ActivityFilters = { query: '', status: 'todas', category: 'todas', date: 'todas', range: null };
-
-function startOfDay(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
 
 // Día calendario de la actividad en la zona del tenant (no la del dispositivo).
 function activityDay(a: Activity): Ymd | null {
@@ -42,7 +39,7 @@ function matchesDate(a: Activity, date: DateFilter, now: Date): boolean {
   if (!a.startsAt) return false; // sin fecha → solo aparece en "todas"
   const t = new Date(a.startsAt).getTime();
   if (Number.isNaN(t)) return false;
-  const today = startOfDay(now);
+  const today = zonedDayStart(now).getTime(); // medianoche de la zona del centro
   return date === 'proximas' ? t >= today : t < today;
 }
 

@@ -34,6 +34,7 @@ import { CoverReframe } from './CoverReframe';
 import { ProgramPicker } from './ProgramPicker';
 import { StatusBadge } from './StatusBadge';
 import { Button, Card, DateTimeField, cn, focusRing } from '../ui';
+import { isoToZonedInput, zonedInputToIso } from '../../lib/format';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
 
@@ -51,19 +52,14 @@ const FIELD_LABEL: Record<string, string> = {
   name: 'nombre', type: 'tipo', capacity: 'capacidad', location: 'lugar', date: 'fecha y hora',
 };
 
-// ISO → "YYYY-MM-DDTHH:mm" en hora LOCAL (lo que espera datetime-local).
+// ISO → "YYYY-MM-DDTHH:mm" en la hora del CENTRO (no la del dispositivo): quien
+// edita desde otra zona horaria ve y guarda la misma hora que el resto del equipo.
 export function isoToLocalInput(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return isoToZonedInput(iso);
 }
-// datetime-local → ISO UTC. null si vacío/inválido.
+// "YYYY-MM-DDTHH:mm" (hora del centro) → ISO UTC. null si vacío/inválido.
 export function toIso(value: string): string | null {
-  if (!value) return null;
-  const t = new Date(value).getTime();
-  return Number.isNaN(t) ? null : new Date(t).toISOString();
+  return zonedInputToIso(value);
 }
 
 function formFromDetail(d: ActivityDetail): FormState {
@@ -465,7 +461,7 @@ export function ActivityForm({ mode, initial, onSaved, onCancel }: ActivityFormP
     </div>
   );
 
-  const year = (() => { const y = new Date(form.date).getFullYear(); return Number.isFinite(y) ? y : undefined; })();
+  const year = (() => { const y = Number(form.date.slice(0, 4)); return Number.isFinite(y) ? y : undefined; })();
   const coverReady = hasCover;
   const previewSrc = cover.phase === 'ready' ? cover.previewUrl : existingCover;
 

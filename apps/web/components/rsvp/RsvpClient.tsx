@@ -8,8 +8,9 @@ import { useEffect, useState } from 'react';
 import { Loader2, CalendarDays, MapPin, CheckCircle2, XCircle, AlertTriangle, PartyPopper } from 'lucide-react';
 import { RsvpPreviewResponseSchema, type RsvpPreviewResponse } from '@contan2/contracts';
 import { cn, focusRing } from '../ui';
+import { TENANT_TZ } from '../../lib/format';
 
-const FMT = new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const FMT = new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: TENANT_TZ });
 
 type Inv = RsvpPreviewResponse['invitation'];
 

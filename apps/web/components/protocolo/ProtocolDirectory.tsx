@@ -16,6 +16,7 @@ import {
   type ProtocolProfile, type ProtocolCategory, type CheckinVisitorItem,
 } from '@contan2/contracts';
 import { Button, Card, IconButton, cn, focusRing } from '../ui';
+import { TENANT_TZ } from '../../lib/format';
 
 const CATEGORY_LABEL: Record<ProtocolCategory, string> = {
   autoridad: 'Autoridad', diplomatico: 'Diplomático', prensa: 'Prensa',
@@ -263,7 +264,7 @@ export function ActivityPicker({ onClose, onPick }: {
                   <CalendarDays size={15} strokeWidth={1.75} aria-hidden="true" className="flex-none text-muted" />
                   <span className="min-w-0 flex-1 truncate">{a.name}</span>
                   <span className="flex-none text-[11.5px] tabular-nums text-faint">
-                    {new Date(a.date).toLocaleDateString('es-DO', { day: 'numeric', month: 'short' })}
+                    {new Date(a.date).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', timeZone: TENANT_TZ })}
                   </span>
                 </button>
               </li>

@@ -19,6 +19,7 @@ import {
   type AttendanceListResponse,
 } from '@contan2/contracts';
 import type { ZodTypeAny, z } from 'zod';
+import { zonedDayStart } from '../format';
 
 export type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
 
@@ -63,9 +64,9 @@ export const getCheckinActivities = (signal?: AbortSignal): Promise<Result<Check
   getJson('/app/check-in/api/activities', CheckinActivitiesResponseSchema, signal);
 export const searchCheckinVisitors = (q: string, signal?: AbortSignal): Promise<Result<CheckinVisitorsResponse>> =>
   getJson(`/app/check-in/api/visitors?q=${encodeURIComponent(q)}&limit=12`, CheckinVisitorsResponseSchema, signal);
-// Feed de recepción: check-ins REALES de HOY (status=checked_in: las reservas no cuentan) (medianoche local del operador), recientes primero.
+// Feed de recepción: check-ins REALES de HOY (status=checked_in: las reservas no cuentan) (medianoche de la zona del centro), recientes primero.
 export const getRecentCheckins = (signal?: AbortSignal): Promise<Result<AttendanceListResponse>> => {
-  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const midnight = zonedDayStart();
   return getJson(`/app/check-in/api/recent?limit=8&status=checked_in&dateFrom=${encodeURIComponent(midnight.toISOString())}`, AttendanceListResponseSchema, signal);
 };
 

@@ -12,10 +12,11 @@ import { Loader2, UsersRound, Search, Sparkle, FileSpreadsheet, Trash2, Pencil, 
 import { AttendanceListResponseSchema, type AttendanceListItem } from '@contan2/contracts';
 import { useProfileActions } from '../usuarios/ProfileProvider';
 import { cn, focusRing } from '../ui';
+import { TENANT_TZ } from '../../lib/format';
 
-const WHEN = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const WHEN = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TENANT_TZ });
 
-const CLOCK = new Intl.DateTimeFormat('es-DO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const CLOCK = new Intl.DateTimeFormat('es-DO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TENANT_TZ });
 
 type StatusFilter = 'all' | 'checked_in' | 'reserved';
 

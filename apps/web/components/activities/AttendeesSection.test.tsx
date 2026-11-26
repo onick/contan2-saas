@@ -54,15 +54,14 @@ describe('AttendeesSection', () => {
 
   // ── Reservas vs asistencias (fix 2026-10) ──
   const HOLD = { id: 't3', userCode: 'CCB-BBB222', firstName: 'Luis', lastName: 'Gómez', activityId: 'A1', activityName: 'X', anonymous: false, checkedInAt: null, registeredAt: '2026-06-09T10:00:00.000Z', companionsChildren: 0, companionsAdults: 2 };
-  const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-
+  
   it('reserva: cuenta aparte, badge "Reservado (en lista)", sin borrar/editar y con nota', async () => {
     mockFetch([ITEMS[0]!, HOLD], { checkedIn: 1, reserved: 1, checkedInPeople: 1, reservedPeople: 3 });
     render(<ProfileProvider canEdit><AttendeesSection activityId="A1" canExport activityStatus="activa" /></ProfileProvider>);
     await waitFor(() => expect(screen.getByText('Luis Gómez')).toBeInTheDocument());
     expect(screen.getByText('(1)')).toBeInTheDocument();
     expect(screen.getByText(/1 reservado\b/)).toBeInTheDocument();
-    expect(screen.getByText(`Asistió ${hhmm('2026-06-11T15:00:00.000Z')}`)).toBeInTheDocument();
+    expect(screen.getByText('Asistió 11:00')).toBeInTheDocument();
     expect(screen.getByText('Reservado (en lista)')).toBeInTheDocument();
     // solo la fila check-in tiene lápiz/papelera
     expect(screen.getAllByRole('button', { name: 'Quitar esta asistencia' })).toHaveLength(1);

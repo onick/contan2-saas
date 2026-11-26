@@ -34,10 +34,11 @@ describe('mappers', () => {
   });
 
   it('formatKioskDate: Hoy / Mañana / fecha con día', () => {
-    const now = new Date(2026, 5, 2, 12, 0, 0);
-    expect(formatKioskDate(new Date(2026, 5, 2, 19, 0, 0).toISOString(), now)).toMatch(/^Hoy · /);
-    expect(formatKioskDate(new Date(2026, 5, 3, 18, 30, 0).toISOString(), now)).toMatch(/^Mañana · /);
-    expect(formatKioskDate(new Date(2026, 5, 12, 20, 0, 0).toISOString(), now)).not.toMatch(/^(Hoy|Mañana)/);
+    // Instantes fijos (hora de Santo Domingo, UTC-4): no dependen de la zona de la máquina.
+    const now = new Date('2026-06-02T16:00:00.000Z'); // 2-jun 12:00 m.
+    expect(formatKioskDate('2026-06-02T23:00:00.000Z', now)).toMatch(/^Hoy · 7:00/);
+    expect(formatKioskDate('2026-06-03T22:30:00.000Z', now)).toMatch(/^Mañana · 6:30/);
+    expect(formatKioskDate('2026-06-13T00:00:00.000Z', now)).toMatch(/^12 jun · 8:00/);
   });
 
   it('toKioskVisitor: isNew=false, companionsChildren=0', () => {

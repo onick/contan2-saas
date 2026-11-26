@@ -17,24 +17,21 @@ import {
 } from '@contan2/contracts';
 import { apiGet, ApiError } from './client';
 import { forwardingHeaders } from './forwarded';
+import { TENANT_TZ, zonedDayDiff } from '../format';
 import type { KioskActivity, KioskVisitor } from '../kiosko/demoData';
 
 const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:3001';
 
 // Hora local del tenant (es-DO, 12h). Ej: "7:00 p. m.".
-const TIME_FMT = new Intl.DateTimeFormat('es-DO', { hour: 'numeric', minute: '2-digit', hour12: true });
+// Zona explícita: esto corre en el servidor de Next (UTC), no en la tablet.
+const TIME_FMT = new Intl.DateTimeFormat('es-DO', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TENANT_TZ });
 // Día + mes corto para fechas que no son hoy/mañana. Ej: "12 jun".
-const DAY_FMT = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short' });
-
-// Medianoche local de una fecha (para comparar días sin que la hora interfiera).
-function startOfDay(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
+const DAY_FMT = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', timeZone: TENANT_TZ });
 
 // ISO → label de display: "Hoy · 7:00 p. m." / "Mañana · 6:30 p. m." / "12 jun · 8:00 p. m.".
 export function formatKioskDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
-  const dayDiff = Math.round((startOfDay(d) - startOfDay(now)) / 86_400_000);
+  const dayDiff = zonedDayDiff(d, now); // días calendario en la zona del centro
   const prefix = dayDiff === 0 ? 'Hoy' : dayDiff === 1 ? 'Mañana' : DAY_FMT.format(d);
   return `${prefix} · ${TIME_FMT.format(d)}`;
 }
