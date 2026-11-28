@@ -34,13 +34,17 @@ import { sealSuggestion, openSuggestion, abbreviateLastName, codeHint } from '..
 
 // Rate-limit detrás del limiter compartido: Redis (estado entre réplicas) si hay
 // REDIS_URL, in-memory con degradación grácil si no. Buckets SEPARADOS por
-// endpoint (lookup 30/60s — sube de 15 con el typeahead del kiosko, que con
-// debounce consume 2-4 requests por búsqueda · check-in 10/60s), aislados por
+// endpoint (lookup 120/60s — el typeahead del kiosko consume 2-4 requests por
+// búsqueda · check-in 120/60s), aislados por
 // entorno + tenant: la
 // key es `${orgId}:${ip}` (sin PII: nunca email/código/token). El lookup protege
 // contra enumeración de códigos/emails; /activities (listado no sensible) no se
 // limita.
-const lookupLimiter = createRateLimiter({ max: 30, windowMs: 60_000, prefix: endpointPrefix('public-lookup') });
+// OJO: el bucket es por IP y TODO el centro (tablets del kiosko + celulares del
+// scanner) sale por UNA sola IP pública (NAT). Los topes tienen que aguantar la
+// entrada de un evento lleno, no a un visitante suelto: con 30 y 10 por minuto
+// la puerta se trababa con "Demasiados intentos" (incidente 2026-11-28).
+const lookupLimiter = createRateLimiter({ max: 120, windowMs: 60_000, prefix: endpointPrefix('public-lookup') });
 // Typeahead del kiosko (suggest): umbral mínimo + tope de resultados. Tablas de
 // translate() para el match de nombre acento-insensible (á→a, etc.).
 const SUGGEST_MIN = 3;
@@ -59,7 +63,7 @@ function normPhone(s: string): string {
 }
 // Expresión SQL: phone de la fila normalizado a solo dígitos.
 const PHONE_DIGITS_SQL = sql<string>`regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')`;
-const checkinLimiter = createRateLimiter({ max: 10, windowMs: 60_000, prefix: endpointPrefix('public-checkin') });
+const checkinLimiter = createRateLimiter({ max: 120, windowMs: 60_000, prefix: endpointPrefix('public-checkin') });
 const rsvpLimiter = createRateLimiter({ max: 10, windowMs: 60_000, prefix: endpointPrefix('public-rsvp') });
 // Login email-first desde el marketing: estricto (enumeración de correos).
 const lookupTenantLimiter = createRateLimiter({ max: 5, windowMs: 60_000, prefix: endpointPrefix('tenant-lookup') });
