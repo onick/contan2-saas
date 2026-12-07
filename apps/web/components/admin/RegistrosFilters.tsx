@@ -1,7 +1,7 @@
 'use client';
 
 // components/admin/RegistrosFilters.tsx · filtros server-side de Registros:
-// actividad (REAL del tenant), rango de fechas y "Limpiar filtros". La URL es la
+// actividad (REAL del tenant), tipo de actividad, rango de fechas y "Limpiar filtros". La URL es la
 // fuente de verdad; cada cambio resetea `page`. Se puede limpiar cada filtro por
 // separado (opción "Todas" / vaciar la fecha) o todos juntos.
 
@@ -11,6 +11,7 @@ import { usePathnameSafe, useSearchParamsSafe } from '../../lib/navigation/safe'
 import { X } from 'lucide-react';
 import { cn, focusRing } from '../ui/cn';
 import { patchSearchParams } from '../../lib/admin/list-params';
+import { TYPE_LABELS } from '../../lib/activities/typeLabels';
 
 export interface ActivityOption {
   id: string;
@@ -24,9 +25,10 @@ export function RegistrosFilters({ activities }: { activities: ActivityOption[] 
   const [pending, startTransition] = useTransition();
 
   const activityId = sp.get('activityId') ?? '';
+  const type = sp.get('type') ?? '';
   const dateFrom = sp.get('dateFrom') ?? '';
   const dateTo = sp.get('dateTo') ?? '';
-  const hasFilters = Boolean(activityId || dateFrom || dateTo || sp.get('q'));
+  const hasFilters = Boolean(activityId || type || dateFrom || dateTo || sp.get('q'));
 
   const navigate = (patch: Record<string, string | undefined>) => {
     const qs = patchSearchParams(sp, patch, { resetPage: true });
@@ -47,6 +49,19 @@ export function RegistrosFilters({ activities }: { activities: ActivityOption[] 
         <option value="">Todas las actividades</option>
         {activities.map((a) => (
           <option key={a.id} value={a.id}>{a.name}</option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filtrar por tipo de actividad"
+        value={type in TYPE_LABELS ? type : ''}
+        disabled={pending}
+        onChange={(e) => navigate({ type: e.target.value || undefined })}
+        className={field}
+      >
+        <option value="">Todos los tipos</option>
+        {Object.entries(TYPE_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
         ))}
       </select>
 
@@ -78,7 +93,7 @@ export function RegistrosFilters({ activities }: { activities: ActivityOption[] 
       {hasFilters ? (
         <button
           type="button"
-          onClick={() => navigate({ activityId: undefined, dateFrom: undefined, dateTo: undefined, q: undefined })}
+          onClick={() => navigate({ activityId: undefined, type: undefined, dateFrom: undefined, dateTo: undefined, q: undefined })}
           className={cn(
             'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-surface-container hover:text-ink',
             focusRing,
