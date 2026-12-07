@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation';
 import { Download, CalendarX } from 'lucide-react';
 import { AppShell } from '../../../components/shell/AppShell';
 import { AttendanceTable } from '../../../components/registros/AttendanceTable';
-import { SectionHeader, Button, Card, EmptyState } from '../../../components/ui';
+import { SectionHeader, Card, EmptyState, buttonVariants } from '../../../components/ui';
+import { getAdminGate } from '../../../lib/auth/session';
+import { REPORT_EXPORT_ROLES } from '../../../lib/shell/nav';
 import { getTenantBranding } from '../../../lib/branding/tenant';
 import { isDemoFallbackAllowed } from '../../../lib/auth/demo';
 import { Unavailable } from '../../../components/shell/Unavailable';
@@ -15,13 +17,15 @@ import { RegistrosFilters } from '../../../components/admin/RegistrosFilters';
 import { getAttendancePage } from '../../../lib/api/attendance';
 import { getActivitiesView } from '../../../lib/api/activities';
 import {
-  parsePage, parsePageSize, parseQ, qForApi, parseActivityId, parseDateParam,
+  parsePage, parsePageSize, parseQ, qForApi, parseActivityId, parseActivityType, parseDateParam,
   dayStartIso, dayEndIso, computeOffset, totalPages, patchSearchParams,
   recordToSearchParams, type Raw,
 } from '../../../lib/admin/list-params';
 import { ATTENDANCE_RECORDS } from '../../../lib/registros/demoData';
 
-// Registros · paginación + búsqueda + filtros (actividad/fechas) SERVER-SIDE.
+// Registros · paginación + búsqueda + filtros (actividad/tipo/fechas) SERVER-SIDE.
+// "Exportar" baja un Excel AGRUPADO POR ACTIVIDAD con los filtros vigentes (lo que
+// se ve es lo que se baja); solo owner/admin/puerta (la API igual arbitra el rol).
 // Tabla presentacional. Subtítulo = total + tasa reales (API/metrics). API caída
 // → Unavailable; nunca demo salvo dev. Fechas inválidas se sacan de la URL; un
 // rango invertido se ignora con aviso (no se manda al API → no rompe el render).
@@ -43,6 +47,9 @@ export default async function RegistrosPage({
   const pageSize = parsePageSize(sp.pageSize);
   const q = parseQ(sp.q);
   const activityId = parseActivityId(sp.activityId);
+  const type = parseActivityType(sp.type);
+  const gate = await getAdminGate();
+  const canExport = gate.status === 'ok' && REPORT_EXPORT_ROLES.has(gate.staff.role);
 
   // Fechas: formato inválido → se elimina de la URL (render seguro).
   const fromP = parseDateParam(sp.dateFrom);
@@ -65,6 +72,7 @@ export default async function RegistrosPage({
       offset: computeOffset(page, pageSize),
       q: qForApi(q),
       activityId,
+      type,
       dateFrom: apiFrom,
       dateTo: apiTo,
     }),
@@ -87,9 +95,25 @@ export default async function RegistrosPage({
       {children}
     </AppShell>
   );
-  const actions = (
-    <Button variant="secondary"><Download size={17} strokeWidth={2} aria-hidden="true" /> Exportar</Button>
-  );
+  // Mismos filtros que el listado (fechas ya como ISO en la zona del centro).
+  const exportQs = new URLSearchParams();
+  const exportQ = qForApi(q);
+  if (exportQ) exportQs.set('q', exportQ);
+  if (activityId) exportQs.set('activityId', activityId);
+  if (type) exportQs.set('type', type);
+  if (apiFrom) exportQs.set('dateFrom', apiFrom);
+  if (apiTo) exportQs.set('dateTo', apiTo);
+  const exportHref = `/app/registros/api/export${exportQs.size ? `?${exportQs}` : ''}`;
+  const hasFilters = Boolean(q.trim() || activityId || type || apiFrom || apiTo);
+  const actions = canExport ? (
+    <a
+      href={exportHref}
+      title={hasFilters ? 'Excel agrupado por actividad, con los filtros aplicados' : 'Excel agrupado por actividad, con todos los registros'}
+      className={buttonVariants({ variant: 'secondary' })}
+    >
+      <Download size={17} strokeWidth={2} aria-hidden="true" /> Exportar Excel
+    </a>
+  ) : null;
 
   if (!view) {
     if (!isDemoFallbackAllowed()) {
@@ -134,7 +158,7 @@ export default async function RegistrosPage({
           <EmptyState
             icon={CalendarX}
             title="Sin registros"
-            description={q.trim() || activityId || apiFrom || apiTo ? 'No hay asistencias para estos filtros. Prueba ajustarlos.' : 'Aún no hay registros de asistencia.'}
+            description={hasFilters ? 'No hay asistencias para estos filtros. Prueba ajustarlos.' : 'Aún no hay registros de asistencia.'}
           />
         </Card>
       ) : (

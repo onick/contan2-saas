@@ -3,7 +3,7 @@
 // Sin estado cliente: la página los parsea de searchParams y arma la query del
 // API; los controles (client) sólo reescriben la URL.
 
-import { USER_COHORTS, type UserCohort } from '@contan2/contracts';
+import { USER_COHORTS, ACTIVITY_TYPES, type UserCohort, type ActivityType } from '@contan2/contracts';
 import { zonedYmdStart } from '../format';
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -49,6 +49,12 @@ export function parseActivityId(raw: Raw): string | undefined {
   return s && s.length > 0 ? s : undefined;
 }
 
+// Tipo de actividad de la URL: solo valores del enum (lo demás se ignora, no rompe).
+export function parseActivityType(raw: Raw): ActivityType | undefined {
+  const s = first(raw);
+  return s && (ACTIVITY_TYPES as readonly string[]).includes(s) ? (s as ActivityType) : undefined;
+}
+
 // Fecha de la URL como `YYYY-MM-DD`. `{value}` si válida, `{invalid:true}` si tiene
 // formato pero no es fecha real, `{}` si ausente. La página decide (eliminar de la
 // URL / mostrar error) — nunca rompe el render.
@@ -88,6 +94,7 @@ export interface ApiListParams {
   cohort?: UserCohort; // omitido si 'all'
   status?: UserStatusFilter; // omitido si 'active'
   activityId?: string;
+  type?: string; // tipo de actividad (enum del contrato)
   dateFrom?: string; // ISO completo
   dateTo?: string; // ISO completo
 }
@@ -99,6 +106,7 @@ export function toApiQuery(p: ApiListParams): string {
   if (p.cohort && p.cohort !== 'all') sp.set('cohort', p.cohort);
   if (p.status && p.status !== 'active') sp.set('status', p.status);
   if (p.activityId) sp.set('activityId', p.activityId);
+  if (p.type) sp.set('type', p.type);
   if (p.dateFrom) sp.set('dateFrom', p.dateFrom);
   if (p.dateTo) sp.set('dateTo', p.dateTo);
   return sp.toString();

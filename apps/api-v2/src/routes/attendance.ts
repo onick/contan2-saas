@@ -3,7 +3,15 @@ import { getDb, sql, withTenant } from '@contan2/db';
 import type { AttendanceListResponse, AttendanceListItem } from '@contan2/contracts';
 import { AttendanceCompanionsUpdateRequestSchema } from '@contan2/contracts';
 import { requireRole, requireTenantStaff } from '../guard.js';
-import { PADRON_READ_ROLES } from '../rbac-roles.js';
+import { PADRON_READ_ROLES, REPORT_EXPORT_ROLES, REPORT_CONTACT_ROLES } from '../rbac-roles.js';
+import { ACTIVITY_TYPES } from '@contan2/contracts';
+import { writeReportAudit } from '../services/report-audit.js';
+import { TYPE_LABELS } from '../services/reports/labels.js';
+import { fmtDateTz } from '../services/reports/fmt.js';
+import {
+  ATTENDANCE_EXPORT_CAP, loadAttendanceForExport, groupByActivity,
+  buildAttendanceExportWorkbook, attendanceExportFilename,
+} from '../services/reports/attendance-export.js';
 import { createRateLimiter, endpointPrefix } from '../rate-limit.js';
 import { parsePage, parseSearch, likeContains, parseIsoDate } from '../query.js';
 
@@ -14,6 +22,16 @@ import { parsePage, parseSearch, likeContains, parseIsoDate } from '../query.js'
 const MANAGER_ROLES: ReadonlySet<string> = new Set(['owner', 'admin']);
 const deleteLimiter = createRateLimiter({ max: 20, windowMs: 60_000, prefix: endpointPrefix('attendance-delete') });
 const editLimiter = createRateLimiter({ max: 30, windowMs: 60_000, prefix: endpointPrefix('attendance-edit') });
+// Export por staff (no por IP: la oficina sale por una sola IP), como los reportes.
+const exportLimiter = createRateLimiter({ max: 20, windowMs: 60_000, prefix: endpointPrefix('attendance-export') });
+const VALID_TYPES: ReadonlySet<string> = new Set(ACTIVITY_TYPES);
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// `type` opcional (enum de actividades). undefined = sin filtro; 'invalid' = 400.
+function parseType(raw: unknown): string | undefined | 'invalid' {
+  if (raw == null || raw === '') return undefined;
+  return typeof raw === 'string' && VALID_TYPES.has(raw) ? raw : 'invalid';
+}
 
 export const attendanceRoute: FastifyPluginAsync = async (app) => {
   app.get('/attendance', async (req, reply) => {
@@ -42,6 +60,12 @@ export const attendanceRoute: FastifyPluginAsync = async (app) => {
         return { error: 'activityId inválido.' };
       }
       activityId = query.activityId;
+    }
+
+    const type = parseType(query.type);
+    if (type === 'invalid') {
+      reply.code(400);
+      return { error: 'Tipo de actividad inválido.' };
     }
 
     // status=all|checked_in|reserved (default all). Reserva = checked_in_at NULL
@@ -103,6 +127,11 @@ export const attendanceRoute: FastifyPluginAsync = async (app) => {
     if (activityId) {
       rowsQ = rowsQ.where('a.activity_id', '=', activityId);
       countQ = countQ.where('a.activity_id', '=', activityId);
+    }
+    if (type) {
+      const ofType = sql<boolean>`exists (select 1 from activities act where act.id = a.activity_id and act.type = ${type})`;
+      rowsQ = rowsQ.where(ofType);
+      countQ = countQ.where(ofType);
     }
     if (status !== 'all') {
       rowsQ = rowsQ.where(statusCond as never);
@@ -170,6 +199,86 @@ export const attendanceRoute: FastifyPluginAsync = async (app) => {
       offset,
     };
     return body;
+    });
+  });
+
+  // GET /api/v2/attendance/export.xlsx?q=&activityId=&type=&dateFrom=&dateTo= ·
+  // Excel de registros AGRUPADOS POR ACTIVIDAD con los mismos filtros que el
+  // listado (lo que se ve es lo que se baja). REPORT_EXPORT_ROLES; correo y
+  // teléfono solo REPORT_CONTACT_ROLES. Rate-limit por staff + auditoría sin PII.
+  // Sobre la cota → 400 pidiendo acotar (nunca truncado silencioso).
+  app.get('/attendance/export.xlsx', async (req, reply) => {
+    const db = getDb();
+    const guard = requireRole(await requireTenantStaff(db, req), REPORT_EXPORT_ROLES, 'No tienes permiso para exportar los registros.');
+    if (!guard.ok) {
+      reply.code(guard.status);
+      return { error: guard.error };
+    }
+    const { org, staff } = guard.ctx;
+    if ((await exportLimiter.hit(`${org.id}:${staff.id}`)).limited) {
+      reply.code(429);
+      return { error: 'Demasiadas exportaciones seguidas. Espera un momento.' };
+    }
+    return withTenant(db, org.id, async (db) => {
+    const query = (req.query ?? {}) as Record<string, unknown>;
+    const search = parseSearch(query.q);
+    if (search.error) { reply.code(400); return { error: 'Parámetro de búsqueda inválido.' }; }
+    let activityId: string | undefined;
+    if (query.activityId != null && query.activityId !== '') {
+      if (typeof query.activityId !== 'string') { reply.code(400); return { error: 'activityId inválido.' }; }
+      activityId = query.activityId;
+    }
+    const type = parseType(query.type);
+    if (type === 'invalid') { reply.code(400); return { error: 'Tipo de actividad inválido.' }; }
+    const from = parseIsoDate(query.dateFrom);
+    const to = parseIsoDate(query.dateTo);
+    if (from === 'invalid' || to === 'invalid') { reply.code(400); return { error: 'Fecha inválida (usa ISO 8601).' }; }
+    if (from && to && from.getTime() > to.getTime()) { reply.code(400); return { error: 'dateFrom debe ser anterior o igual a dateTo.' }; }
+
+    const { rows, total } = await loadAttendanceForExport(db, org.id, {
+      pattern: search.q ? likeContains(search.q) : undefined,
+      activityId, type, from: from ?? undefined, to: to ?? undefined,
+    });
+    if (total > ATTENDANCE_EXPORT_CAP) {
+      reply.code(400);
+      return { error: `Son ${total.toLocaleString('en-US')} registros y el máximo por archivo es ${ATTENDANCE_EXPORT_CAP.toLocaleString('en-US')}. Acota por fechas, tipo o actividad.` };
+    }
+    const groups = groupByActivity(rows);
+    const includeContact = REPORT_CONTACT_ROLES.has(staff.role);
+
+    await writeReportAudit(db, {
+      orgId: org.id,
+      staff: { id: staff.id, email: staff.email, role: staff.role },
+      report: 'attendance-by-activity-records',
+      format: 'xlsx',
+      meta: {
+        rows: rows.length, activities: groups.length, contact: includeContact,
+        activityId: activityId ?? null, type: type ?? null, search: Boolean(search.q),
+        from: from ? from.toISOString() : null, to: to ? to.toISOString() : null,
+      },
+      ip: req.ip, ua: (req.headers['user-agent'] as string | undefined) ?? null,
+    });
+
+    const day = (d: Date) => fmtDateTz(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const parts: string[] = [];
+    if (activityId && groups[0]) parts.push(`Actividad: ${groups[0].name}`);
+    if (type) parts.push(`Tipo: ${TYPE_LABELS[type] ?? type}`);
+    if (from && to) parts.push(`Del ${day(from)} al ${day(to)}`);
+    else if (from) parts.push(`Desde el ${day(from)}`);
+    else if (to) parts.push(`Hasta el ${day(to)}`);
+    if (search.q) parts.push('Con búsqueda aplicada');
+    const filtersLabel = parts.length ? parts.join(' · ') : 'Todos los registros';
+
+    const wb = buildAttendanceExportWorkbook(
+      { name: org.name, primaryColor: org.primaryColor ?? null },
+      { filtersLabel, includeContact },
+      groups,
+    );
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    reply.header('content-type', XLSX_MIME);
+    reply.header('content-disposition', `attachment; filename="${attendanceExportFilename()}"`);
+    reply.header('cache-control', 'no-store');
+    return reply.send(buf);
     });
   });
 

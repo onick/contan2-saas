@@ -59,6 +59,7 @@ export interface AttendancePageParams {
   offset: number;
   q?: string;
   activityId?: string;
+  type?: string;
   dateFrom?: string; // ISO completo
   dateTo?: string; // ISO completo
 }
